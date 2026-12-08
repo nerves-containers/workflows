@@ -1,0 +1,38 @@
+name: Update Linux
+
+on:
+  workflow_call:
+    secrets:
+      UPDATE_APP_CLIENT_ID:
+        required: true
+      UPDATE_APP_PRIVATE_KEY:
+        required: true
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: {}
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: app
+        with:
+          client-id: ${{ secrets.UPDATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.UPDATE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token }}
+      - uses: actions/checkout@v7
+        with:
+          repository: nerves-containers/workflows
+          path: .workflows
+          persist-credentials: false
+      - name: Open or update the pull request
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: .workflows/kernel/update.sh

@@ -39,3 +39,11 @@ smoke_test/test.sh rpi4 path/to/nerves_containers_rpi4 path/to/system-artifact.t
 Claude runs with a read-only GitHub token. A separate job pushes the branch with a token from the `nerves-containers-updates` GitHub App and rejects changes to `.github`.
 
 The workflow needs the organization secrets `CLAUDE_CODE_OAUTH_TOKEN`, `UPDATE_APP_CLIENT_ID` and `UPDATE_APP_PRIVATE_KEY`.
+
+## Kernel updates
+
+`kernel.yml` keeps the x86 systems on the latest Linux LTS release. It checks kernel.org each night and opens a pull request from the `kernel-update` branch. If a newer release appears before the merge, it updates the same pull request and keeps commits added by maintainers. It also proposes a new LTS series when kernel.org lists one.
+
+To skip a release, close its pull request. Claude isn't involved, so a maintainer has to fix failed builds.
+
+The workflow needs the organization secrets `UPDATE_APP_CLIENT_ID` and `UPDATE_APP_PRIVATE_KEY`.

@@ -24,5 +24,6 @@ Find the cause in the logs and make the smallest fix. Don't remove a feature, a 
 - **Partition layout.** Devices in the field update in place, so the application data partition must never move. Our partitions are larger than upstream's. If upstream changes partition offsets, sizes or the upgrade tasks in `fwup.conf`, `fwup.conf.eex` or `fwup_include`, keep our offsets and put a warning at the top of the summary.
 - **Application partition type.** On some systems `erlinit.config` mounts `f2fs` while `NERVES_FW_APPLICATION_PART0_FSTYPE` is `ext4`. This is deliberate. Changing either one erases data on some devices.
 - **Container support.** Keep balena-engine and the F2FS tools in `nerves_defconfig`, the cgroup mounts in `erlinit.config` and `cgroup_enable=memory` in the `cmdline` files.
+- **Kernel version on x86.** The x86 systems get kernel updates separately, so our kernel can be newer than upstream's. Keep the newer version of the two.
 - **Kernel options.** Containers need overlayfs, bridge, veth, netfilter NAT with legacy iptables, and cgroup v1 controllers. Newer kernels need `NETFILTER_XTABLES_LEGACY`, `MEMCG_V1` and `CPUSETS_V1` for this. They are in `linux.fragment` or the kernel defconfig.
 - **Artifact checksums.** Don't add `artifact_checksum: true`. Our systems are installed from GitHub tags, which don't contain `checksum.exs`.
