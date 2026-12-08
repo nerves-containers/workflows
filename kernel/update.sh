@@ -38,7 +38,8 @@ start="origin/$DEFAULT_BRANCH"
 number=$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')
 if [[ -n $number ]]; then
   # Keep commits that a maintainer added to the pull request.
-  if git log --format=%ae "origin/$DEFAULT_BRANCH..origin/$branch" | grep -qvFx "$bot"; then
+  authors=$(git log --format=%ae "origin/$DEFAULT_BRANCH..origin/$branch" | sort -u)
+  if [[ -n $authors && $authors != "$bot" ]]; then
     start="origin/$branch"
   fi
   if at_least "$(kernel_version "origin/$branch")" "$latest" &&
