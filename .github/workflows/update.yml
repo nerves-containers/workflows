@@ -1,0 +1,141 @@
+name: Update from upstream
+
+# Scheduled and manual runs merge the latest upstream release into a new branch
+# and open a pull request. When CI fails on such a branch, a workflow_run event
+# starts another run that fixes the build.
+#
+# Claude only gets a read-only token. The publish job has the app token, but
+# doesn't run any code from the branch.
+
+on:
+  workflow_call:
+    inputs:
+      upstream:
+        description: Upstream repository, such as nerves-project/nerves_system_rpi4
+        type: string
+        required: true
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+      UPDATE_APP_CLIENT_ID:
+        required: true
+      UPDATE_APP_PRIVATE_KEY:
+        required: true
+
+jobs:
+  prepare:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'failure' &&
+       github.event.workflow_run.event == 'pull_request' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       startsWith(github.event.workflow_run.head_branch, 'upstream/'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      branch: ${{ steps.start.outputs.branch }}
+      publish: ${{ steps.finish.outputs.publish }}
+    env:
+      UPSTREAM: ${{ inputs.upstream }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: nerves-containers/workflows
+          path: .workflows
+          persist-credentials: false
+      - name: Start the update
+        id: start
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          FAILED_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          FAILED_RUN: ${{ github.event.workflow_run.id }}
+        run: .workflows/update/start.sh
+      - uses: erlef/setup-beam@v1
+        if: steps.start.outputs.branch
+        with:
+          otp-version: 29.1.3
+          elixir-version: 1.20.5-otp-29
+      - name: Install nerves_bootstrap
+        if: steps.start.outputs.branch
+        run: mix archive.install --force hex nerves_bootstrap 1.17.4
+      - uses: anthropics/claude-code-action@v1
+        if: steps.start.outputs.branch
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allowed_bots: nerves-containers-updates[bot]
+          prompt: |
+            Read .workflows/update/guide.md and follow it. Your task is: ${{ steps.start.outputs.task }}.
+            The context is in .update/context.md.
+          claude_args: |
+            --permission-mode acceptEdits
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git rm:*),Bash(git checkout --ours:*),Bash(git checkout --theirs:*),Bash(mix deps.get:*),Bash(mix format:*),WebFetch(domain:raw.githubusercontent.com)"
+      - name: Commit the result
+        id: finish
+        if: steps.start.outputs.branch
+        env:
+          TASK: ${{ steps.start.outputs.task }}
+          TAG: ${{ steps.start.outputs.tag }}
+          BASE: ${{ steps.start.outputs.base }}
+        run: .workflows/update/finish.sh
+      - uses: actions/upload-artifact@v7
+        if: steps.finish.outputs.publish
+        with:
+          name: update
+          path: .update/out
+          include-hidden-files: true
+          if-no-files-found: error
+
+  publish:
+    needs: [prepare]
+    if: needs.prepare.outputs.publish
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: app
+        with:
+          client-id: ${{ secrets.UPDATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.UPDATE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: update
+          path: ${{ runner.temp }}/update
+      - name: Push the branch and update the pull request
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          BRANCH: ${{ needs.prepare.outputs.branch }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          UPSTREAM: ${{ inputs.upstream }}
+          OUT: ${{ runner.temp }}/update
+        run: |
+          [[ $BRANCH =~ ^upstream/v[0-9]+(\.[0-9]+)+$ ]] || { echo "::error::Unexpected branch $BRANCH"; exit 1; }
+          if [[ -f $OUT/update.bundle ]]; then
+            git fetch "$OUT/update.bundle" refs/heads/update-result
+            git diff --exit-code --stat "origin/$DEFAULT_BRANCH...FETCH_HEAD" -- .github
+            git push origin "FETCH_HEAD:refs/heads/$BRANCH"
+          fi
+          if [[ $(gh pr list --head "$BRANCH" --state open --json number --jq length) == 0 ]]; then
+            gh pr create --base "$DEFAULT_BRANCH" --head "$BRANCH" \
+              --title "Update to $UPSTREAM ${BRANCH#upstream/}" --body-file "$OUT/summary.md"
+          else
+            gh pr comment "$BRANCH" --body-file "$OUT/summary.md"
+          fi

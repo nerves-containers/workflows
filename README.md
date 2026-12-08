@@ -25,3 +25,15 @@ To run the test locally, install the [Nerves build tools](https://hexdocs.pm/ner
 ```sh
 smoke_test/test.sh rpi4 path/to/nerves_containers_rpi4 path/to/system-artifact.tar.gz
 ```
+
+## Upstream updates
+
+`update.yml` checks for a new upstream release each night. If there is one, it merges the release into an `upstream/<version>` branch, lets Claude resolve conflicts and review the merge, and opens a pull request. If CI fails on that branch, Claude tries to fix the build, up to three times per pull request. A maintainer merges the pull request.
+
+- Use a merge commit. Squashing or rebasing loses the upstream history, and the next update will conflict.
+- To skip a release, close its pull request and keep the branch. To retry a release, delete the branch and run the workflow again.
+- `update/guide.md` tells Claude which of our changes to preserve.
+
+Claude runs with a read-only GitHub token. A separate job pushes the branch with a token from the `nerves-containers-updates` GitHub App and rejects changes to `.github`.
+
+The workflow needs the organization secrets `CLAUDE_CODE_OAUTH_TOKEN`, `UPDATE_APP_CLIENT_ID` and `UPDATE_APP_PRIVATE_KEY`.
