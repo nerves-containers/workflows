@@ -43,8 +43,46 @@ jobs:
           elixir-version: ${{ inputs.elixir-version }}
           nerves-bootstrap-version: ${{ inputs.nerves-bootstrap-version }}
 
-  deploy:
+  boot:
     needs: [build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: system
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: nerves-containers/workflows
+          path: workflows
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: nerves_containers_*-${{ github.sha }}
+          path: artifact
+          merge-multiple: true
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: ${{ inputs.otp-version }}
+          elixir-version: ${{ inputs.elixir-version }}
+      - name: Install build tools
+        env:
+          NERVES_BOOTSTRAP_VERSION: ${{ inputs.nerves-bootstrap-version }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y squashfs-tools libmnl-dev
+          curl -fsSLO https://github.com/fwup-home/fwup/releases/download/v1.17.2/fwup_1.17.2_amd64.deb
+          echo "0147956c47fe45fb7e1ac181e3dc7e798bdc01c9c36bc438458bb4768d90fd04  fwup_1.17.2_amd64.deb" | sha256sum -c -
+          sudo dpkg -i fwup_1.17.2_amd64.deb
+          mix archive.install --force hex nerves_bootstrap "$NERVES_BOOTSTRAP_VERSION"
+      - name: Boot in QEMU and run a container
+        run: workflows/smoke_test/test.sh "${GITHUB_REPOSITORY#*/nerves_containers_}" system artifact/artifacts/*.tar.gz
+
+  deploy:
+    needs: [build, boot]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     permissions:

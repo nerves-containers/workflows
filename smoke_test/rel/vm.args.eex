@@ -1,0 +1,7 @@
+## Required by Nerves
+-setcookie <%= @release.options[:cookie] %>
++Bc
+-mode embedded
+-noshell
+-user elixir
+-extra --no-halt

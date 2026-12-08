@@ -1,0 +1,6 @@
+/_build
+/deps
+/system
+/mix.lock
+/rootfs_overlay
+*.tar.gz
