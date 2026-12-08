@@ -39,7 +39,8 @@ def uefi(images, disk, tmp):
     files = {name: unzip(f"data/{name}", tmp) for name in ("bzImage", "nerves_initramfs")}
     accel = ["-accel", "kvm"] if os.access("/dev/kvm", os.W_OK) else []
     return [
-        "qemu-system-x86_64", *accel, "-smp", "2", "-m", "2G", "-bios", "/usr/share/ovmf/OVMF.fd",
+        # The system is compiled for Atom, which the default CPU doesn't support.
+        "qemu-system-x86_64", *accel, "-cpu", "max", "-smp", "2", "-m", "2G", "-bios", "/usr/share/ovmf/OVMF.fd",
         "-kernel", files["bzImage"], "-initrd", files["nerves_initramfs"], "-append", "console=ttyS0",
         "-drive", f"file={disk},format=raw,if=virtio",
     ]
