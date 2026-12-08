@@ -10,8 +10,8 @@ artifact=$(realpath "$3")
 cd "$(dirname "$0")"
 
 case $board in
-  rpi | rpi3) arch=armhf ;;
-  x86_64) arch=x86_64 ;;
+  rpi | rpi3 | bananapi_m1) arch=armhf ;;
+  x86_64 | x86_64_uefi) arch=x86_64 ;;
   *) arch=aarch64 ;;
 esac
 

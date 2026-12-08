@@ -4,7 +4,7 @@ ARG TARGETARCH
 ARG FWUP_VERSION=1.17.2
 RUN echo 'deb http://deb.debian.org/debian trixie-backports main' > /etc/apt/sources.list.d/backports.list \
   && apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates curl device-tree-compiler python3 unzip \
+  && apt-get install -y --no-install-recommends ca-certificates curl device-tree-compiler ovmf python3 unzip \
   && apt-get install -y --no-install-recommends -t trixie-backports qemu-system-arm qemu-system-x86 \
   && cd /tmp \
   && curl -fsSLO "https://github.com/fwup-home/fwup/releases/download/v${FWUP_VERSION}/fwup_${FWUP_VERSION}_${TARGETARCH}.deb" \

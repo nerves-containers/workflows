@@ -34,6 +34,27 @@ def pc(images, disk, tmp):
     ]
 
 
+def uefi(images, disk, tmp):
+    """The firmware needs a boot entry that names the initramfs, so pass both files directly."""
+    files = {name: unzip(f"data/{name}", tmp) for name in ("bzImage", "nerves_initramfs")}
+    accel = ["-accel", "kvm"] if os.access("/dev/kvm", os.W_OK) else []
+    return [
+        "qemu-system-x86_64", *accel, "-smp", "2", "-m", "2G", "-bios", "/usr/share/ovmf/OVMF.fd",
+        "-kernel", files["bzImage"], "-initrd", files["nerves_initramfs"], "-append", "console=ttyS0",
+        "-drive", f"file={disk},format=raw,if=virtio",
+    ]
+
+
+def bananapi_m1(images, disk, tmp):
+    """QEMU has no Banana Pi M1. Boot the same kernel on the related M2 Ultra."""
+    return [
+        "qemu-system-arm", "-M", "bpim2u", "-kernel", f"{images}/zImage",
+        "-dtb", f"{images}/sun8i-r40-bananapi-m2-ultra.dtb",
+        "-append", "console=ttyS0,115200 root=/dev/mmcblk0p2 rootfstype=squashfs ro rootwait",
+        "-drive", f"file={disk},format=raw,if=sd",
+    ]
+
+
 def raspi(qemu, machine, kernel, dtb, console="ttyAMA0", swap_mmc=False, options="", qemu_args=()):
     """QEMU doesn't emulate the Raspberry Pi bootloader, so pass it what config.txt
     and cmdline.txt would select."""
@@ -57,8 +78,7 @@ def raspi(qemu, machine, kernel, dtb, console="ttyAMA0", swap_mmc=False, options
 def raspi5(images, disk, tmp):
     """QEMU has no Raspberry Pi 5. Boot its kernel on a generic machine and load the
     root filesystem into a RAM disk, since the kernel has no driver for the disks."""
-    rootfs = f"{tmp}/rootfs.squashfs"
-    subprocess.run(["unzip", "-q", "-p", sys.argv[3], "data/rootfs.img"], stdout=open(rootfs, "wb"), check=True)
+    rootfs = unzip("data/rootfs.img", tmp)
     size = os.path.getsize(rootfs) // 1024 + 1024
     return [
         "qemu-system-aarch64", "-M", "virt,gic-version=2", "-cpu", "cortex-a76", "-smp", "2", "-m", "2G",
@@ -66,6 +86,14 @@ def raspi5(images, disk, tmp):
         "-append", f"root=/dev/ram0 ramdisk_size={size} rootfstype=squashfs ro"
         " cgroup_enable=memory smoke_test.tmpfs console=ttyAMA0",
     ]
+
+
+def unzip(name, tmp):
+    """Extract a file from the firmware."""
+    path = f"{tmp}/{os.path.basename(name)}"
+    with open(path, "wb") as f:
+        subprocess.run(["unzip", "-q", "-p", sys.argv[3], name], stdout=f, check=True)
+    return path
 
 
 def fdt(action, tree, *args):
@@ -76,6 +104,8 @@ def fdt(action, tree, *args):
 BOARDS = {
     "qemu_aarch64": virt,
     "x86_64": pc,
+    "x86_64_uefi": uefi,
+    "bananapi_m1": bananapi_m1,
     "rpi": raspi("qemu-system-arm", "raspi0", "zImage", "bcm2708-rpi-zero.dtb",
                  # This driver crashes because QEMU doesn't emulate its registers.
                  options="initcall_blacklist=bcm2835_power_driver_init"),
@@ -100,6 +130,10 @@ def main():
     board, images, firmware = sys.argv[1:]
     with tempfile.TemporaryDirectory() as tmp:
         disk = f"{tmp}/disk.img"
+        if board == "x86_64_uefi":
+            # The data partition alone is 4 GiB, and GPT keeps a backup at the end of the disk.
+            with open(disk, "wb") as f:
+                f.truncate(8 << 30)
         subprocess.run(["fwup", "-q", "-a", "-i", firmware, "-d", disk, "-t", "complete"], check=True)
         # SD cards must have a power of two size.
         size = 1 << max(os.path.getsize(disk) - 1, (2 << 30) - 1).bit_length()

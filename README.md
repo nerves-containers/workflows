@@ -14,6 +14,8 @@ QEMU doesn't emulate the Raspberry Pi bootloader, so the Raspberry Pi tests load
 |---|---|
 | `qemu_aarch64` | `virt`, boots from disk |
 | `x86_64` | Default PC, boots from disk |
+| `x86_64_uefi` | Default PC with UEFI firmware. The kernel and initramfs are loaded directly. |
+| `bananapi_m1` | `bpim2u`, a related board. U-Boot isn't tested. |
 | `rpi` | `raspi0` |
 | `rpi3` | `raspi3b` in 32-bit mode with one core |
 | `rpi3_64` | `raspi3b` |
