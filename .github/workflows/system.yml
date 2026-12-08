@@ -39,6 +39,8 @@ jobs:
         uses: ./.actions/build-package
         with:
           enable-ccache: true
+          # Hex rejects the absolute /etc/balena-engine symlink. The systems aren't published to Hex.
+          hex-validate: false
           otp-version: ${{ inputs.otp-version }}
           elixir-version: ${{ inputs.elixir-version }}
           nerves-bootstrap-version: ${{ inputs.nerves-bootstrap-version }}
